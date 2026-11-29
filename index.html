@@ -15,10 +15,10 @@
     python3 -c "import hashlib,base64,sys;a='<scr'+'ipt>';b='</scr'+'ipt>';s=open(sys.argv[1],encoding='utf-8').read();i=s.index(a)+len(a);j=s.index(b,i);print('sha256-'+base64.b64encode(hashlib.sha256(s[i:j].encode('utf-8')).digest()).decode())" portfolio-allocation-tracker.html
   Paste the printed value over the old 'sha256-...' in the meta tag (keep the single quotes around it).
   Edits to the CSS in the style block or to HTML outside the script block do NOT change the hash.
-  Do not loosen the policy (no 'unsafe-inline', no extra connect-src hosts): it is a deliberate privacy feature. The only price hosts allowed are Yahoo Finance and Twelve Data (used for quantity x price; only ticker symbols are sent).
+  Do not loosen the policy (no 'unsafe-inline', no extra connect-src hosts): it is a deliberate privacy feature. The only price hosts allowed are Yahoo Finance (first, no key), Alpha Vantage and Twelve Data (optional fallbacks with a free key); used for quantity x price; only ticker symbols are sent.
   To verify, open the file in a browser and check the console for "violates the following Content Security Policy".
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VU+2DkebbWAxIGi5WNyspR+cxenljAvQzgYdxjQyx1M='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://api.twelvedata.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-M14JnEOhAZBcRoil4rggJZt1DdIgEvq+lUk369ll3Qs='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://www.alphavantage.co https://api.twelvedata.com; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>Portfolio tracker</title>
 <style>
@@ -272,25 +272,41 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clea
 /* ---------- forex (free, no key; only the rate is requested, never your data) ---------- */
 async function fetchFx(){const src=[['https://api.frankfurter.dev/v1/latest?base=USD&symbols=CAD',j=>[j.rates.CAD,j.date]],['https://open.er-api.com/v6/latest/USD',j=>[j.rates.CAD,today()]]];
  for(const[u,f]of src){try{const r=await fetch(u,{cache:'no-store',referrerPolicy:'no-referrer'});if(!r.ok)continue;const[x,d]=f(await r.json());if(x>0){S.fx={r:x,d,manual:false};pxCalc();persist().catch(()=>{});render();return true}}catch(e){}}return false}
-/* ---------- prices: amount = quantity x price. Yahoo Finance first (no key); an optional free Twelve Data key is a fallback (kept on this device only). Only ticker symbols are sent, never quantities or amounts. Holdings ticked "manual amount" are never looked up. ---------- */
-const PXK='portfolio.tdkey',pxKey=()=>{try{return localStorage.getItem(PXK)||''}catch{return ''}};
-let pxBusy=false;
+/* ---------- prices: amount = quantity x price. Order: Yahoo Finance (no key), then Alpha Vantage and Twelve Data if you pasted a free key (keys stay on this device only). Only ticker symbols are sent, never quantities or amounts. Holdings ticked "manual amount" are never looked up. ---------- */
+const PXK='portfolio.avkey',PXT='portfolio.tdkey',pxKey=()=>{try{return localStorage.getItem(PXK)||''}catch{return ''}},pxTdKey=()=>{try{return localStorage.getItem(PXT)||''}catch{return ''}};
+let pxBusy=false,pxAvT=0;
 function pxVal(e,cur,q,r){return e&&q>0?q*e.p*(e.c==cur?1:cur=='CAD'?r:1/r):0}
 const pxAuto=()=>S.accounts.flatMap(a=>a.h).filter(h=>h.man===false&&h.tkr);
 function pxCalc(){pxAuto().forEach(h=>{const e=S.px[h.tkr];if(e)h.amt=pxVal(e,h.cur,h.q,R())})}
-const pxCand=h=>{const t=h.tkr,c=h.cur;if(h.cls=='Crypto'&&!/[-=]/.test(t))return[t+'-'+c,t+'-USD'];if(/[-^=]/.test(t)||/\.(TO|V|NE|CN)$/.test(t))return[t];const o=[];if(c=='CAD')o.push(t+'.TO');o.push(t);if(t.includes('.')){o.push(t.replace('.','-'));if(c=='CAD')o.push(t.replace('.','-')+'.TO')}return[...new Set(o)]};
+const pxSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const pxGet=async(u,ms=9e3)=>{const ac=new AbortController(),id=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(u,{cache:'no-store',referrerPolicy:'no-referrer',signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(id)}};
-async function pxYahoo(sym){const j=await pxGet('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(sym)+'?range=1d&interval=1d'),m=j&&j.chart&&j.chart.result&&j.chart.result[0]&&j.chart.result[0].meta,p=m?+m.regularMarketPrice:0,c=m?String(m.currency||'').toUpperCase():'';if(!(p>0)||(c!='CAD'&&c!='USD'))throw new Error('no price');return{p,c}}
-async function pxTwelve(h,k){const b=h.tkr.replace(/\.(TO|V|NE|CN)$/,''),ca=h.cur=='CAD'||/\.(TO|V|NE|CN)$/.test(h.tkr),tr=[];if(h.cls=='Crypto')tr.push(['symbol='+encodeURIComponent(b+'/USD'),'USD']);else{if(ca)tr.push(['symbol='+encodeURIComponent(b)+'&exchange=TSX','CAD']);else tr.push(['symbol='+encodeURIComponent(b),'USD'])}
- for(const[q,c]of tr){try{const j=await pxGet('https://api.twelvedata.com/price?'+q+'&apikey='+encodeURIComponent(k)),p=+j.price;if(p>0)return{p,c}}catch{}}throw new Error('no price')}
+/* Yahoo: Canadian tickers are tried with .TO added (VFV or VFV.TO), crypto as BTC-USD */
+const pxYCand=h=>{const t=h.tkr,c=h.cur;if(h.cls=='Crypto'&&!/[-=]/.test(t))return[t+'-'+c,t+'-USD'];if(/[-^=]/.test(t)||/\.(TO|V|NE|CN)$/.test(t))return[t];const o=[];if(c=='CAD')o.push(t+'.TO');o.push(t);if(t.includes('.')){o.push(t.replace('.','-'));if(c=='CAD')o.push(t.replace('.','-')+'.TO')}return[...new Set(o)]};
+async function pxYahoo(sym){let err;for(const host of['query1','query2']){try{const j=await pxGet('https://'+host+'.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(sym)+'?range=1d&interval=1d'),m=j&&j.chart&&j.chart.result&&j.chart.result[0]&&j.chart.result[0].meta,p=m?+m.regularMarketPrice:0,c=m?String(m.currency||'').toUpperCase():'';if(!(p>0)||(c!='CAD'&&c!='USD'))throw new Error('no price');return{p,c}}catch(e){err=e;err.net=!/^(HTTP|no price)/.test(e.message);if(!err.net)break}}throw err}
+/* Alpha Vantage: Toronto symbols end in .TRT; free key allows about 25 lookups a day and one per second */
+const pxAvCand=h=>{const t=h.tkr,c=h.cur,m=/^(.*)\.(TO|V)$/.exec(t),q=x=>'function=GLOBAL_QUOTE&symbol='+encodeURIComponent(x);
+ if(h.cls=='Crypto'){const b=t.replace(/-(USD|CAD|USDT)$/,'');return[['function=CURRENCY_EXCHANGE_RATE&from_currency='+encodeURIComponent(b)+'&to_currency='+c,c]]}
+ if(m)return[[q(m[1]+(m[2]=='TO'?'.TRT':'.TRV')),'CAD']];
+ return c=='CAD'?[[q(t+'.TRT'),'CAD'],[q(t),'USD']]:[[q(t),'USD']]};
+async function pxAV(h,key){for(const[p,c]of pxAvCand(h)){const w=pxAvT+1100-Date.now();if(w>0)await pxSleep(w);pxAvT=Date.now();const j=await pxGet('https://www.alphavantage.co/query?'+p+'&apikey='+encodeURIComponent(key)),msg=j&&(j.Note||j.Information||j['Error Message']);
+  if(msg&&/frequency|rate limit|per day|per minute|premium/i.test(msg)){const e=new Error('limit');e.limit=1;throw e}
+  const g=j&&j['Global Quote'],x=j&&j['Realtime Currency Exchange Rate'],pr=parseFloat(g?g['05. price']:x?x['5. Exchange Rate']:'');if(pr>0)return{p:pr,c}}
+ throw new Error('no price')}
+/* Twelve Data: the free plan covers US stocks and crypto only, so Canadian-listed tickers are skipped */
+async function pxTD(h,key){const t=h.tkr,cr=h.cls=='Crypto';if(!cr&&(h.cur=='CAD'||/[.^=]/.test(t)))throw new Error('no price');const sy=cr?t.replace(/-(USD|CAD|USDT)$/,'')+'/USD':t,j=await pxGet('https://api.twelvedata.com/price?symbol='+encodeURIComponent(sy)+'&apikey='+encodeURIComponent(key));
+ if(j&&+j.code==429){const e=new Error('limit');e.limit=1;throw e}const p=parseFloat(j&&j.price);if(!(p>0))throw new Error('no price');return{p,c:'USD'}}
 async function pxRefresh(user){if(pxBusy)return;const all=pxAuto(),by=new Map();all.forEach(h=>{if((user||(S.px[h.tkr]||{}).d!=today())&&!by.has(h.tkr))by.set(h.tkr,h)});
  if(!by.size){if(user)toast(all.length?'Prices are already up to date':'No holdings use online prices');return}
- pxBusy=true;const pb=$('#pxb');if(pb)pb.textContent='Prices updating…';const T=[...by.values()],key=pxKey(),fl=[];let ok=0;
- const one=async h=>{let r=null;for(const sy of pxCand(h)){try{r=await pxYahoo(sy);break}catch{}}if(!r&&key){try{r=await pxTwelve(h,key)}catch{}}if(r){S.px[h.tkr]={p:r.p,c:r.c,d:today()};ok++}else fl.push(h.tkr)};
- for(let i=0;i<T.length;i+=4)await Promise.all(T.slice(i,i+4).map(one));
+ pxBusy=true;const pb=$('#pxb');if(pb)pb.textContent='Prices updating…';const T=[...by.values()],fl=[],ak=pxKey(),tk=pxTdKey(),src={y:0,a:0,t:0};let ok=0,yOff=false,yErr=0,aOff=false,tOff=false;
+ for(const h of T){let r=null,via='';
+  if(!yOff)for(const sy of pxYCand(h)){try{r=await pxYahoo(sy);via='y';break}catch(e){if(e.net){yErr++;if(yErr>=2&&!src.y)yOff=true;break}}}
+  if(!r&&ak&&!aOff){try{r=await pxAV(h,ak);via='a'}catch(e){if(e.limit)aOff=true}}
+  if(!r&&tk&&!tOff){try{r=await pxTD(h,tk);via='t'}catch(e){if(e.limit)tOff=true}}
+  if(r){S.px[h.tkr]={p:r.p,c:r.c,d:today()};ok++;src[via]++}else fl.push(h.tkr)}
  pxBusy=false;pxCalc();if(ok)save();render();
- if(user||(fl.length&&!ok))toast((ok?'Prices updated for '+ok+' ticker'+(ok==1?'':'s'):'Could not fetch prices (showing the last saved ones)')+(fl.length?' · not found: '+fl.join(', '):'')+(fl.length&&!key?' · a free API key can be added in Backup & privacy → Price lookup settings':''))}
-function pxSet(){modal('Price lookup settings',`<div class="k">Prices for holdings that use a quantity come from Yahoo Finance public data (no key needed). It is unofficial and can stop working or be blocked by a browser. As a fallback you can paste a free Twelve Data API key (twelvedata.com). The key is kept on this device only and is not part of backups or sync. Only ticker symbols are sent, never quantities or amounts.</div><label>Twelve Data API key (optional)<input id="tdk" value="${esc(pxKey())}" autocomplete="off" spellcheck="false"></label>`,'Save',()=>{try{const v=$('#tdk').value.trim();if(v)localStorage.setItem(PXK,v);else localStorage.removeItem(PXK)}catch{}toast('Saved')})}
+ if(user||(fl.length&&!ok)){const via=[src.y&&src.y+' via Yahoo',src.a&&src.a+' via Alpha Vantage',src.t&&src.t+' via Twelve Data'].filter(Boolean).join(', ');
+  toast((ok?'Prices updated ('+via+')':'Could not fetch prices (showing the last saved ones)')+(fl.length?' · not found: '+fl.join(', ')+' (tick manual amount for these)':'')+(yErr&&!src.y&&!ak&&!tk?' · Yahoo was blocked by this browser; add a free Alpha Vantage or Twelve Data key in Backup & privacy → Price lookup settings':'')+(aOff||tOff?' · a free key hit its limit':''))}}
+function pxSet(){modal('Price lookup settings',`<div class="k">Prices for holdings entered as a quantity are looked up on Yahoo Finance first (no key needed). If Yahoo does not return a price, or your browser blocks it, the tracker tries the free keys below, in this order. Alpha Vantage: ${A('https://www.alphavantage.co/support/#api-key','free key')}, covers Canadian tickers, about 25 lookups a day. Twelve Data: ${A('https://twelvedata.com/register','free key')}, US stocks and crypto only. Keys stay on this device only and are not part of backups or sync. Only ticker symbols are sent, never quantities or amounts.</div><label>Alpha Vantage API key (optional)<input id="avk" value="${esc(pxKey())}" autocomplete="off" spellcheck="false"></label><label>Twelve Data API key (optional)<input id="tdk" value="${esc(pxTdKey())}" autocomplete="off" spellcheck="false"></label>`,'Save',()=>{try{for(const[i,k]of[['#avk',PXK],['#tdk',PXT]]){const v=$(i).value.trim();if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}}catch{}toast('Saved')})}
 /* ---------- charts ---------- */
 /* 'dd' = a slice in the top charts (starts a new drill-down), 'ddp' = a slice inside the drill-down card (adds a filter, one level deeper) */
 const selOf=(act,by)=>{const f=act=='dd'?U.dd.find(x=>x.by==by):null;return f?f.n:null};
@@ -1379,7 +1395,7 @@ function xlsDownload(){const hs=catH().filter(h=>h!=PH),ty=catT(),ins=catI(),cl=
   '11. Contributions sheet: one row per deposit or withdrawal. Date can be a year (2025), a month (2025-03) or a full date (2025-03-14). Pick the Holder and Account from the dropdowns (Holder is only needed when several holders have an account with the same name). Transaction is Deposit, Withdrawal or Total to date. Use Total to date (one row per account, dated as of the day it is true) instead of listing every past deposit: it counts toward your contribution room and totals, and you can keep adding deposits after it. Withdrawals do not give contribution room back. Amount is in the Currency shown, and USD amounts are converted to CAD at the rate of the day you import. The account must already exist, or be on the Holdings or Accounts sheet so it can be created.',
   '12. Importing contributions again: choose to add only the rows the tracker does not already have (the default, so importing the same file twice does not create duplicates), or to replace the contributions of the accounts in the file with the rows in the file (use this after editing or deleting rows).',
    '13. Save as .xlsx, then import it in the tracker (Accounts or Contributions tab, Import Excel). The file is read in your browser and never uploaded, and you will be asked to confirm before anything is imported.',
-  '14. Prices: Yahoo Finance is tried first (no key). Canadian-listed tickers are tried with .TO added, so VFV or VFV.TO both work. Crypto such as BTC is looked up as BTC-USD or BTC-CAD. Prices are refreshed when you open the tracker (once a day) or when you click the Prices button at the top. Only ticker symbols are sent.'],
+  '14. Prices: Yahoo Finance is tried first (no key). If it does not answer, free Alpha Vantage and Twelve Data keys pasted in the tracker (Backup & privacy, Price lookup settings) are used as fallbacks. Canadian tickers: VFV and VFV.TO both work. Prices are refreshed when you open the tracker (at most once a day) or when you click the Prices button at the top. Only ticker symbols are sent. Rows with Manual amount? = Yes are never looked up.'],
  nH=Math.max(999,hrw.length)+1,nA=Math.max(999,ac.length)+1,q=v=>'"'+String(v).replace(/"/g,'""')+'"',
  HT=c=>`HoldingsTbl[[#This Row],[${c}]]`,AT=c=>`AccountsTbl[[#This Row],[${c}]]`,
  fA=`IF(${HT('Account')}="","",IF(COUNTIF('Accounts'!$A$2:$A$1000,${HT('Account')})=1,IFERROR(INDEX('Accounts'!$B$2:$B$1000,MATCH(${HT('Account')},'Accounts'!$A$2:$A$1000,0))&"",""),""))`,
