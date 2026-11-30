@@ -18,7 +18,7 @@
   Do not loosen the policy (no 'unsafe-inline', no extra connect-src hosts): it is a deliberate privacy feature. The only price hosts allowed are Yahoo Finance (first, no key; Yahoo sends no CORS header and the public CORS relays no longer work, so the page can use the owner's own Cloudflare Worker relay on *.workers.dev, which sees the ticker symbol only), then Alpha Vantage (optional fallback with a free key); used for quantity x price; only ticker symbols are sent.
   To verify, open the file in a browser and check the console for "violates the following Content Security Policy".
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XXzmiAiIBvBl7Ii4+oGBHlotXUxb3Mg7BEcvOMiT0UM='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rdi/9jZzmdVlHo7u2dGlujwtxkeyNH+UkU/wdOSdHHI='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>Portfolio tracker</title>
 <style>
@@ -394,6 +394,10 @@ function bars(g,t,by,act='dd'){const how=act=='ddp'?'Add as filter':'Start drill
   return `<div class="hbg">${row(e.c,'cls',e.v,e.c,col(e.c),{sl:sc===e.c,dim:off})}${subs.map(([n,b,v],i)=>row(n,'sub',v,b||'No sub type',`color-mix(in srgb,${col(e.c)} ${Math.max(35,85-i*17)}%,var(--c))`,{s2:1,of:pc(v/e.v)+' of '+e.c,sl:ss===n,dim:off||(ss!=null&&ss!==n)})).join('')}</div>`}).join('')}</div>`}
 /* Line: the same data as one ruler, like a hand-drawn allocation line. Each item is a segment as long as its share, with its percent and name under it. Grouped by investment type + sub type, the ruler shows the investment types and each type's sub types (any type can have them: Stocks, ETFs, Gold...) are brackets above its segment, with their share of the total. The legend under it lists every item with its amount. Clicking a segment, bracket or label does what clicking a slice does.
    Labels that do not fit their segment: every item also has a hidden callout label (.lnq, in the row above the brackets or below the ruler). After the chart is on screen, lnLay measures each item; when its own label would be cut off, that label is hidden and the callout is shown instead, spread sideways so callouts never overlap, joined to the item by a dotted line. This re-runs when the window is resized. */
+/* bw: widths of one investment type's sub type brackets, as fractions of the type's width (they add up to 1). Normally each is its share of the type (Cash: USD and CAD split the Cash width by their proportion). A sub type whose share is too small to read gets a minimum width instead (at least 12% of the type, more when the type itself is narrow on the line, never more than 70% of an equal split) and the others share the rest by proportion, so no bracket is a sliver. Only the bracket widths change: every label still shows the real share of the whole portfolio and the tooltip shows both. */
+function bw(s,tot,t){const n=s.length,f=Math.min(.7/n,Math.max(.12,.06*t/tot)),p=s.map(x=>tot>0?x[2]/tot:1/n),fl=p.map(()=>false),rs=()=>{const k=fl.filter(Boolean).length;return[1-k*f,p.reduce((a,x,i)=>a+(fl[i]?0:x),0)]};
+ for(let j=0;j<n;j++){const[r,m]=rs();let c=0;p.forEach((x,i)=>{if(!fl[i]&&m>0&&x/m*r<f){fl[i]=true;c=1}});if(!c)break}
+ const[r,m]=rs(),o=p.map((x,i)=>fl[i]?f:m>0?x/m*r:0),T=o.reduce((a,x)=>a+x,0)||1;return o.map(x=>x/T)}
 function lines(g,t,by,act='dd'){const how=act=='ddp'?'Add as filter':'Start drill-down',w=v=>(v/t*100).toFixed(3)+'%',D=(n,b)=>`data-act="${act}" data-by="${b}" data-n="${esc(n)}"`,TC=[],BC=[];let c0=0;lnQ();
  const cq=(A,k,n,b,v,lab,x,o,top)=>A.push(`<div class="lnq dd${o.sl?' sl':''}${o.dim?' dim':''}" aria-hidden="true" data-li="${k}" title="${esc(o.tt)}" ${D(n,b)} style="left:${x.toFixed(3)}%">${top?`<span>${esc(lab)}</span><b>${pc(v/t)}</b>`:`<b>${pc(v/t)}</b><span>${esc(lab)}</span>`}</div>`);
  const seg=(k,n,b,v,lab,c,o)=>{const tt=lab+': '+pc(v/t);cq(BC,k,n,b,v,lab,(c0+v/2)/t*100,{...o,tt});c0+=v;return `<div class="lns dd${o.sl?' sl':''}${o.dim?' dim':''}" role="button" tabindex="0" aria-label="${esc(lab)}, ${pc(v/t)}. ${how}" title="${esc(tt)}" data-li="${k}" ${D(n,b)} style="flex:0 0 ${w(v)};--lc:${c}"><i></i><b>${pc(v/t)}</b><span>${esc(lab)}</span></div>`},
@@ -402,24 +406,14 @@ function lines(g,t,by,act='dd'){const how=act=='ddp'?'Add as filter':'Start dril
  const sc=selOf(act,'cls'),ss=selOf(act,'sub'),sp=ss!=null?subP(ss)[0]:null,m=new Map();
  g.forEach(([n,v])=>{const[c,b]=subP(n);let e=m.get(c);if(!e)m.set(c,e={c,v:0,l:[]});e.v+=v;e.l.push([n,b,v])});
  const G=[...m.values()].sort((a,b)=>b.v-a.v);G.forEach(e=>{e.off=(sc!=null&&sc!==e.c)||(sp!=null&&sp!==e.c);e.s=e.l.some(x=>x[1])?e.l.sort((a,b)=>b[2]-a[2]):[]});
- let kc=0,bx=0;const brk=e=>{const h=e.s.map(([n,b,v])=>{const lab=b||'No sub type',k='k'+kc++,tt=e.c+' › '+lab+': '+pc(v/t)+' ('+pc(v/e.v)+' of '+e.c+')',o={sl:ss===n,dim:e.off||(ss!=null&&ss!==n),tt};cq(TC,k,n,'sub',v,lab,(bx+v/2)/t*100,o,1);bx+=v;
-  return `<div class="lnk dd${b?'':' ns'}${o.sl?' sl':''}${o.dim?' dim':''}" role="button" tabindex="0" aria-label="${esc(e.c)} › ${esc(lab)}, ${pc(v/t)} (${pc(v/e.v)} of ${esc(e.c)}). ${how}" title="${esc(tt)}" data-li="${k}" data-f="${(v/e.v).toFixed(5)}" ${D(n,'sub')} style="flex:0 0 ${(v/e.v*100).toFixed(3)}%;--lc:${col(e.c)}"><span>${esc(lab)}</span><span class="lnp">${pc(v/t)}</span><i></i></div>`}).join('');if(!e.s.length)bx+=e.v;return h};
+ let kc=0,bx=0;const brk=e=>{const W=bw(e.s,e.v,t),bx0=bx;let cu=0;const h=e.s.map(([n,b,v],i)=>{const lab=b||'No sub type',k='k'+kc++,tt=e.c+' › '+lab+': '+pc(v/t)+' ('+pc(v/e.v)+' of '+e.c+')',o={sl:ss===n,dim:e.off||(ss!=null&&ss!==n),tt};cq(TC,k,n,'sub',v,lab,(bx0+(cu+W[i]/2)*e.v)/t*100,o,1);bx+=v;cu+=W[i];
+  return `<div class="lnk dd${b?'':' ns'}${o.sl?' sl':''}${o.dim?' dim':''}" role="button" tabindex="0" aria-label="${esc(e.c)} › ${esc(lab)}, ${pc(v/t)} (${pc(v/e.v)} of ${esc(e.c)}). ${how}" title="${esc(tt)}" data-li="${k}" ${D(n,'sub')} style="flex:0 0 ${(W[i]*100).toFixed(3)}%;--lc:${col(e.c)}"><span>${esc(lab)}</span><span class="lnp">${pc(v/t)}</span><i></i></div>`}).join('');if(!e.s.length)bx+=e.v;return h};
  const top=G.some(e=>e.s.length)?`<div class="lnb">${G.map(e=>`<div class="lnbs" style="flex:0 0 ${w(e.v)}">${brk(e)}</div>`).join('')}</div>`:'',row=G.map((e,i)=>seg('m'+i,e.c,'cls',e.v,e.c,col(e.c),{sl:sc===e.c,dim:e.off})).join('');
  return wrap('Investment type and sub type allocation line',top,row)+legend(g,t,by,act)}
 /* lnQ: lay out every Line chart once the page has been drawn (runs before the next paint, so nothing flickers). lnLay: one chart. Callouts are placed in as few rows as needed (up to 4) so that, within a row, none overlap; row 1 sits closest to the ruler. */
-let lnP=0,lnT=0;const LNMIN=26;const lnQ=()=>{if(!lnP){lnP=1;requestAnimationFrame(()=>{lnP=0;document.querySelectorAll('.lnv').forEach(lnLay)})}};
+let lnP=0,lnT=0;const lnQ=()=>{if(!lnP){lnP=1;requestAnimationFrame(()=>{lnP=0;document.querySelectorAll('.lnv').forEach(lnLay)})}};
 addEventListener('resize',()=>{clearTimeout(lnT);lnT=setTimeout(()=>document.querySelectorAll('.lnv').forEach(lnLay),80)});
-function lnLay(v){try{if(!v.clientWidth)return;
- /* sub type brackets: each type's sub types share that type's stretch of the ruler in proportion to their size, but none is drawn narrower than its own label needs (so "Trending 0.4%" gets a box big enough to read), the extra coming off its larger siblings. If the labels cannot all fit in the type's stretch, each gets a LNMIN px minimum instead and the callouts below take over. The % shown is always the true share of the total. Re-computed from data-f each time, so it is safe on resize. */
- v.querySelectorAll('.lnbs').forEach(p=>{const ks=[...p.children].filter(k=>k.dataset.f),W=p.clientWidth;if(ks.length<2||!(W>0))return;
-  const sh=ks.map(k=>+k.dataset.f);if(!sh.every(x=>x>0))return;
-  ks.forEach(k=>{k.style.flexBasis='0px'});
-  const nd=ks.map(k=>Math.ceil([...k.children].reduce((a,s)=>s.tagName=='SPAN'?Math.max(a,s.scrollWidth):a,0))+8),m0=Math.min(LNMIN,W/ks.length);
-  let mn=nd.map(x=>Math.max(x,m0));if(mn.reduce((a,b)=>a+b,0)>W)mn=ks.map(()=>m0);
-  const w=sh.map(()=>0),fx=new Set;
-  for(let n=0;n<=ks.length;n++){const fr=sh.map((_,i)=>i).filter(i=>!fx.has(i));if(!fr.length)break;const av=W-[...fx].reduce((a,i)=>a+mn[i],0),ss=fr.reduce((a,i)=>a+sh[i],0);let ch=0;fr.forEach(i=>{if(sh[i]*av/ss<mn[i]-1e-6){fx.add(i);ch=1}});if(!ch){fr.forEach(i=>w[i]=sh[i]*av/ss);break}}
-  fx.forEach(i=>w[i]=mn[i]);ks.forEach((k,i)=>{k.style.flexBasis=(w[i]/W*100).toFixed(3)+'%'})});
- const RH=36,GP=8,svg=v.querySelector('.lnl'),C=[...v.querySelectorAll('.lnc')],LS=[];
+function lnLay(v){try{if(!v.clientWidth)return;const RH=36,GP=8,svg=v.querySelector('.lnl'),C=[...v.querySelectorAll('.lnc')],LS=[];
  C.forEach(c=>{const W=c.clientWidth,cl=c.getBoundingClientRect().left,its=[];
   c.querySelectorAll('.lnq').forEach(q=>{const it=v.querySelector(`[data-li="${q.dataset.li}"]:not(.lnq)`);q.classList.remove('on');if(!it)return;it.classList.remove('nh');
    if(![...it.children].some(s=>s.tagName!='I'&&s.scrollWidth>s.clientWidth))return;
