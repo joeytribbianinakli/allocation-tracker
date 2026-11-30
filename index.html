@@ -18,7 +18,7 @@
   Do not loosen the policy (no 'unsafe-inline', no extra connect-src hosts): it is a deliberate privacy feature. The only price hosts allowed are Yahoo Finance (first, no key; Yahoo sends no CORS header and the public CORS relays no longer work, so the page can use the owner's own Cloudflare Worker relay on *.workers.dev, which sees the ticker symbol only), then Alpha Vantage (optional fallback with a free key); used for quantity x price; only ticker symbols are sent.
   To verify, open the file in a browser and check the console for "violates the following Content Security Policy".
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UUwu7gpfRfAKYeqWNUhP5oNkeVYFUrpYhHrujESXIts='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xJQLu/9s1fv68HbUOdmItFvy96Hm+PhtHIOXJ6awVoI='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>Portfolio tracker</title>
 <style>
@@ -403,24 +403,19 @@ function lines(g,t,by,act='dd'){const how=act=='ddp'?'Add as filter':'Start dril
  g.forEach(([n,v])=>{const[c,b]=subP(n);let e=m.get(c);if(!e)m.set(c,e={c,v:0,l:[]});e.v+=v;e.l.push([n,b,v])});
  const G=[...m.values()].sort((a,b)=>b.v-a.v);G.forEach(e=>{e.off=(sc!=null&&sc!==e.c)||(sp!=null&&sp!==e.c);e.s=e.l.some(x=>x[1])?e.l.sort((a,b)=>b[2]-a[2]):[]});
  let kc=0,bx=0;const brk=e=>{const h=e.s.map(([n,b,v])=>{const lab=b||'No sub type',k='k'+kc++,tt=e.c+' › '+lab+': '+pc(v/t)+' ('+pc(v/e.v)+' of '+e.c+')',o={sl:ss===n,dim:e.off||(ss!=null&&ss!==n),tt};cq(TC,k,n,'sub',v,lab,(bx+v/2)/t*100,o,1);bx+=v;
-  return `<div class="lnk dd${b?'':' ns'}${o.sl?' sl':''}${o.dim?' dim':''}" role="button" tabindex="0" aria-label="${esc(e.c)} › ${esc(lab)}, ${pc(v/t)} (${pc(v/e.v)} of ${esc(e.c)}). ${how}" title="${esc(tt)}" data-li="${k}" ${D(n,'sub')} style="flex:0 0 ${(v/e.v*100).toFixed(3)}%;--lc:${col(e.c)}"><span>${esc(lab)}</span><span class="lnp">${pc(v/t)}</span><i></i></div>`}).join('');if(!e.s.length)bx+=e.v;return h};
+  return `<div class="lnk dd${b?'':' ns'}${o.sl?' sl':''}${o.dim?' dim':''}" role="button" tabindex="0" aria-label="${esc(e.c)} › ${esc(lab)}, ${pc(v/t)} (${pc(v/e.v)} of ${esc(e.c)}). ${how}" title="${esc(tt)}" data-li="${k}" data-f="${(v/e.v).toFixed(5)}" ${D(n,'sub')} style="flex:0 0 ${(v/e.v*100).toFixed(3)}%;--lc:${col(e.c)}"><span>${esc(lab)}</span><span class="lnp">${pc(v/t)}</span><i></i></div>`}).join('');if(!e.s.length)bx+=e.v;return h};
  const top=G.some(e=>e.s.length)?`<div class="lnb">${G.map(e=>`<div class="lnbs" style="flex:0 0 ${w(e.v)}">${brk(e)}</div>`).join('')}</div>`:'',row=G.map((e,i)=>seg('m'+i,e.c,'cls',e.v,e.c,col(e.c),{sl:sc===e.c,dim:e.off})).join('');
- return wrap('Investment type and sub type allocation line',top,row)+(act=='dd'?lz(G,t,sc,ss,how):'')+legend(g,t,by,act)}
-/* Zoom (Line chart with sub types, Overview only): one investment type drawn as its own full-width ruler, so 100% of the ruler = that type and its sub types get as much room as possible. Each segment is as wide as its share OF THE TYPE, but its label keeps the share of the WHOLE portfolio (for example MAGS 45.0%), exactly like the main line. The largest type is shown first; the chips switch type or hide it (U.lz: undefined = largest, '' = hidden). Nothing above it changes. Clicking a segment does what clicking a bracket does. It is its own .lnv, so lnLay places its callouts the same way. */
-function lz(G,t,sc,ss,how){const Z=G.filter(e=>e.s.length);if(!Z.length)return'';
- const z=U.lz==null?Z[0]:Z.find(e=>e.c===U.lz),
- chips=Z.map(e=>`<button type="button" class="chip" data-act="lz" data-n="${esc(e.c)}" data-p="${e===z}" aria-pressed="${e===z}"${e===z?' style="border-color:var(--a);color:var(--t)"':''}>${esc(e.c)} ${pc(e.v/t)}</button>`).join(''),
- head=`<div class="row" style="gap:6px 10px;margin:2px 0 8px"><span class="k">Zoom into</span>${chips}</div>`;
- if(!z)return head;
- let x=0;const cs=[],h=z.s.map(([n,b,v],i)=>{const lab=b||'No sub type',k='z'+i,tt=z.c+' › '+lab+': '+pc(v/t)+' ('+pc(v/z.v)+' of '+z.c+')',cl=`color-mix(in srgb,${col(z.c)} ${Math.max(35,85-i*17)}%,var(--c))`,
-  cx=(x+v/2)/z.v*100,st=(ss===n?' sl':'')+((z.off||(ss!=null&&ss!==n))?' dim':''),at=`data-act="dd" data-by="sub" data-n="${esc(n)}"`;x+=v;
-  cs.push(`<div class="lnq dd${st}" aria-hidden="true" data-li="${k}" title="${esc(tt)}" ${at} style="left:${cx.toFixed(3)}%"><b>${pc(v/t)}</b><span>${esc(lab)}</span></div>`);
-  return`<div class="lns dd${st}" role="button" tabindex="0" aria-label="${esc(z.c)} › ${esc(lab)}, ${pc(v/t)} (${pc(v/z.v)} of ${esc(z.c)}). ${how}" title="${esc(tt)}" data-li="${k}" ${at} style="flex:0 0 ${(v/z.v*100).toFixed(3)}%;--lc:${cl}"><i></i><b>${pc(v/t)}</b><span>${esc(lab)}</span></div>`}).join('');
- return head+`<div class="k" style="margin:0 0 2px">${esc(z.c)} zoomed in: the whole ruler is ${esc(z.c)} (${pc(z.v/t)} of the portfolio). Percentages are still shares of the whole portfolio.</div><div class="lnv" role="group" aria-label="${esc(z.c)} sub type allocation, zoomed in"><div class="lnr">${h}</div><div class="lnc lcd">${cs.join('')}</div><svg class="lnl" aria-hidden="true"></svg></div>`}
+ return wrap('Investment type and sub type allocation line',top,row)+legend(g,t,by,act)}
 /* lnQ: lay out every Line chart once the page has been drawn (runs before the next paint, so nothing flickers). lnLay: one chart. Callouts are placed in as few rows as needed (up to 4) so that, within a row, none overlap; row 1 sits closest to the ruler. */
-let lnP=0,lnT=0;const lnQ=()=>{if(!lnP){lnP=1;requestAnimationFrame(()=>{lnP=0;document.querySelectorAll('.lnv').forEach(lnLay)})}};
+let lnP=0,lnT=0;const LNMIN=26;const lnQ=()=>{if(!lnP){lnP=1;requestAnimationFrame(()=>{lnP=0;document.querySelectorAll('.lnv').forEach(lnLay)})}};
 addEventListener('resize',()=>{clearTimeout(lnT);lnT=setTimeout(()=>document.querySelectorAll('.lnv').forEach(lnLay),80)});
-function lnLay(v){try{if(!v.clientWidth)return;const RH=36,GP=8,svg=v.querySelector('.lnl'),C=[...v.querySelectorAll('.lnc')],LS=[];
+function lnLay(v){try{if(!v.clientWidth)return;
+ /* sub type brackets: each type's sub types share that type's stretch of the ruler in proportion to their size, but none is drawn narrower than LNMIN px (the extra comes off its larger siblings), so tiny ones stay visible and clickable. The % shown is always the true share of the total. Re-computed from data-f each time, so it is safe on resize. */
+ v.querySelectorAll('.lnbs').forEach(p=>{const ks=[...p.children].filter(k=>k.dataset.f),W=p.clientWidth;if(ks.length<2||!(W>0))return;
+  const m=Math.min(LNMIN,W/ks.length),sh=ks.map(k=>+k.dataset.f),w=sh.map(()=>0),fx=new Set;let ok=1;
+  for(let n=0;n<=ks.length;n++){const fr=sh.map((_,i)=>i).filter(i=>!fx.has(i)),av=W-fx.size*m,ss=fr.reduce((a,i)=>a+sh[i],0);if(!fr.length)break;if(!(ss>0)){ok=0;break}let ch=0;fr.forEach(i=>{if(sh[i]*av/ss<m-1e-6){fx.add(i);ch=1}});if(!ch){fr.forEach(i=>w[i]=sh[i]*av/ss);break}}
+  if(!ok)return;fx.forEach(i=>w[i]=m);ks.forEach((k,i)=>{k.style.flexBasis=(w[i]/W*100).toFixed(3)+'%'})});
+ const RH=36,GP=8,svg=v.querySelector('.lnl'),C=[...v.querySelectorAll('.lnc')],LS=[];
  C.forEach(c=>{const W=c.clientWidth,cl=c.getBoundingClientRect().left,its=[];
   c.querySelectorAll('.lnq').forEach(q=>{const it=v.querySelector(`[data-li="${q.dataset.li}"]:not(.lnq)`);q.classList.remove('on');if(!it)return;it.classList.remove('nh');
    if(![...it.children].some(s=>s.tagName!='I'&&s.scrollWidth>s.clientWidth))return;
@@ -1589,7 +1584,7 @@ const SUBACT={subMan:()=>{if($('#cb')&&CD&&catChg())return toast('Save or discar
  subDone:()=>{subCommit()},
  subDel:d=>{const c=SBM.cl[+d.c],s=SBM.ls[+d.c][+d.s];if(!subCommit())return;const n=subUse(c,s);if(n)return toast(`“${s}” is in use by ${n} ticker${n>1?'s':''}. Rename it to merge it into another, or change those tickers in Manage tickers first.`);if(S.limits.some(l=>l.k=='sub'&&l.val==c+SBS+s))return toast('A limit uses this sub type. Change or delete that limit first.');const sb=S.cats.sub||{};Object.keys(sb).forEach(k=>{if(k.toLowerCase()==c.toLowerCase()){sb[k]=sb[k].filter(x=>x!=s);if(!sb[k].length)delete sb[k]}});save();subPaint()}};
 const ACT={...SUBACT,px:()=>pxRefresh(true),pxk:()=>pxSet(),tkMan:()=>tkModal(),tkAdd:()=>tkAddRow(),tkDel:d=>tkDelRow(+d.i),tkUndo:d=>{TD.rows[+d.i].del=0;tkPaint()},accBy:d=>{U.accBy=d.v;render()},
- skAdd:()=>{const nx=SKN.find(o=>!U.sk.includes(o));if(nx){U.sk=[...U.sk,nx];skSave()}},skDel:d=>{if(U.sk.length>1){U.sk=U.sk.filter((_,i)=>i!=+d.i);skSave()}},lz:d=>{U.lz=d.p=='true'?'':d.n;render()},cst:d=>{U.cs=d.v=='b'||d.v=='l'?d.v:'p';try{localStorage.setItem(CSK,U.cs)}catch{}render()},vw:d=>{U.view=d.v=='c'||d.v=='s'?d.v:'d';try{localStorage.setItem(CVK,U.view)}catch{}U.czA=1;render()},
+ skAdd:()=>{const nx=SKN.find(o=>!U.sk.includes(o));if(nx){U.sk=[...U.sk,nx];skSave()}},skDel:d=>{if(U.sk.length>1){U.sk=U.sk.filter((_,i)=>i!=+d.i);skSave()}},cst:d=>{U.cs=d.v=='b'||d.v=='l'?d.v:'p';try{localStorage.setItem(CSK,U.cs)}catch{}render()},vw:d=>{U.view=d.v=='c'||d.v=='s'?d.v:'d';try{localStorage.setItem(CVK,U.view)}catch{}U.czA=1;render()},
  cz:d=>{const id=d.id;
   if(!cdef()&&(id=='up'||id=='all'||id.startsWith('g:'))){U.cp=id=='up'?U.cp.slice(0,-1):id=='all'?[]:cpOf(id)}
   else if(id=='up'){if(U.ca)U.ca=null;else U.scope='all'}
