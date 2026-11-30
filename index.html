@@ -18,7 +18,7 @@
   Do not loosen the policy (no 'unsafe-inline', no extra connect-src hosts): it is a deliberate privacy feature. The only price hosts allowed are Yahoo Finance (first, no key; Yahoo sends no CORS header and the public CORS relays no longer work, so the page can use the owner's own Cloudflare Worker relay on *.workers.dev, which sees the ticker symbol only), then Alpha Vantage (optional fallback with a free key); used for quantity x price; only ticker symbols are sent.
   To verify, open the file in a browser and check the console for "violates the following Content Security Policy".
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xJQLu/9s1fv68HbUOdmItFvy96Hm+PhtHIOXJ6awVoI='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XXzmiAiIBvBl7Ii4+oGBHlotXUxb3Mg7BEcvOMiT0UM='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>Portfolio tracker</title>
 <style>
@@ -410,11 +410,15 @@ function lines(g,t,by,act='dd'){const how=act=='ddp'?'Add as filter':'Start dril
 let lnP=0,lnT=0;const LNMIN=26;const lnQ=()=>{if(!lnP){lnP=1;requestAnimationFrame(()=>{lnP=0;document.querySelectorAll('.lnv').forEach(lnLay)})}};
 addEventListener('resize',()=>{clearTimeout(lnT);lnT=setTimeout(()=>document.querySelectorAll('.lnv').forEach(lnLay),80)});
 function lnLay(v){try{if(!v.clientWidth)return;
- /* sub type brackets: each type's sub types share that type's stretch of the ruler in proportion to their size, but none is drawn narrower than LNMIN px (the extra comes off its larger siblings), so tiny ones stay visible and clickable. The % shown is always the true share of the total. Re-computed from data-f each time, so it is safe on resize. */
+ /* sub type brackets: each type's sub types share that type's stretch of the ruler in proportion to their size, but none is drawn narrower than its own label needs (so "Trending 0.4%" gets a box big enough to read), the extra coming off its larger siblings. If the labels cannot all fit in the type's stretch, each gets a LNMIN px minimum instead and the callouts below take over. The % shown is always the true share of the total. Re-computed from data-f each time, so it is safe on resize. */
  v.querySelectorAll('.lnbs').forEach(p=>{const ks=[...p.children].filter(k=>k.dataset.f),W=p.clientWidth;if(ks.length<2||!(W>0))return;
-  const m=Math.min(LNMIN,W/ks.length),sh=ks.map(k=>+k.dataset.f),w=sh.map(()=>0),fx=new Set;let ok=1;
-  for(let n=0;n<=ks.length;n++){const fr=sh.map((_,i)=>i).filter(i=>!fx.has(i)),av=W-fx.size*m,ss=fr.reduce((a,i)=>a+sh[i],0);if(!fr.length)break;if(!(ss>0)){ok=0;break}let ch=0;fr.forEach(i=>{if(sh[i]*av/ss<m-1e-6){fx.add(i);ch=1}});if(!ch){fr.forEach(i=>w[i]=sh[i]*av/ss);break}}
-  if(!ok)return;fx.forEach(i=>w[i]=m);ks.forEach((k,i)=>{k.style.flexBasis=(w[i]/W*100).toFixed(3)+'%'})});
+  const sh=ks.map(k=>+k.dataset.f);if(!sh.every(x=>x>0))return;
+  ks.forEach(k=>{k.style.flexBasis='0px'});
+  const nd=ks.map(k=>Math.ceil([...k.children].reduce((a,s)=>s.tagName=='SPAN'?Math.max(a,s.scrollWidth):a,0))+8),m0=Math.min(LNMIN,W/ks.length);
+  let mn=nd.map(x=>Math.max(x,m0));if(mn.reduce((a,b)=>a+b,0)>W)mn=ks.map(()=>m0);
+  const w=sh.map(()=>0),fx=new Set;
+  for(let n=0;n<=ks.length;n++){const fr=sh.map((_,i)=>i).filter(i=>!fx.has(i));if(!fr.length)break;const av=W-[...fx].reduce((a,i)=>a+mn[i],0),ss=fr.reduce((a,i)=>a+sh[i],0);let ch=0;fr.forEach(i=>{if(sh[i]*av/ss<mn[i]-1e-6){fx.add(i);ch=1}});if(!ch){fr.forEach(i=>w[i]=sh[i]*av/ss);break}}
+  fx.forEach(i=>w[i]=mn[i]);ks.forEach((k,i)=>{k.style.flexBasis=(w[i]/W*100).toFixed(3)+'%'})});
  const RH=36,GP=8,svg=v.querySelector('.lnl'),C=[...v.querySelectorAll('.lnc')],LS=[];
  C.forEach(c=>{const W=c.clientWidth,cl=c.getBoundingClientRect().left,its=[];
   c.querySelectorAll('.lnq').forEach(q=>{const it=v.querySelector(`[data-li="${q.dataset.li}"]:not(.lnq)`);q.classList.remove('on');if(!it)return;it.classList.remove('nh');
