@@ -18,7 +18,7 @@
   Do not loosen the policy (no 'unsafe-inline', no extra connect-src hosts): it is a deliberate privacy feature. The only price hosts allowed are Yahoo Finance (first, no key; Yahoo sends no CORS header and the public CORS relays no longer work, so the page can use the owner's own Cloudflare Worker relay on *.workers.dev, which sees the ticker symbol only), then Alpha Vantage (optional fallback with a free key); used for quantity x price; only ticker symbols are sent.
   To verify, open the file in a browser and check the console for "violates the following Content Security Policy".
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yR2iSFuNyHMEL9ePFZZEZ9BFzKaaoBH8PQe61lLglnM='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zOFdHvmUQ4zxCc2/K2WTjErjlSeBHVKkPlMS65iTtCQ='; style-src 'unsafe-inline'; connect-src https://api.frankfurter.dev https://open.er-api.com https://api.github.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.workers.dev https://www.alphavantage.co; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>Portfolio tracker</title>
 <style>
@@ -595,7 +595,7 @@ function vOver(){const all=visRows(),T=sum(all);if(!S.accounts.length)return emp
  const hs=holders();if(!['cls','acc','tkr',...(hasSubs()?['sub']:[])].includes(U.by))U.by='cls';if(U.scope!='all'&&!(U.scope.startsWith('h:')&&hs.includes(U.scope.slice(2))))U.scope='all';
  const cv=U.view=='c',sv=U.view=='s',sr=filt(U.scope,all),st=sum(sr),g=group(sr,U.by),gc=group(sr,'cur'),gt=group(sr,'type'),gh=group(sr,'holder'),who=U.scope=='all'?'All holders':U.scope.slice(2);
  return alertsBox()+
- `${vInc()}<div class="grid" style="margin-top:12px"><div class="card"><div class="k">Total value</div><div class="v">${fmt(T)}</div><div class="k">1 USD = ${R().toFixed(4)} CAD</div></div>
+ `${vInc()}<div class="grid" style="margin-top:12px"><div class="card"><div class="k">Total value</div><div class="v">${fmt(T)}</div>${gainT(all).replace('<br>',' · ').replace('">','">Return on cost: ')}<div class="k">1 USD = ${R().toFixed(4)} CAD</div></div>
  <div class="card"><div class="k">Held in CAD</div><div class="v">${fmtN(cadN,'CAD')}</div><div class="k">${pc(T?cadN/T:0)} of portfolio</div></div>
  <div class="card"><div class="k">Held in USD</div><div class="v">${fmtN(usdV/R(),'USD')}</div><div class="k">${pc(T?usdV/T:0)} of portfolio · ≈ ${fmt(usdV)}</div></div></div>
  <div class="card"><div class="row" style="margin-bottom:12px"><div class="seg" role="group" aria-label="Overview style"><button class="${cv||sv?'':'on'}" data-act="vw" data-v="d">Charts</button><button class="${cv?'on':''}" data-act="vw" data-v="c">Constellation</button><button class="${sv?'on':''}" data-act="vw" data-v="s">Sankey</button></div>${cv||sv?'':`<div class="seg" role="group" aria-label="Chart type"><button class="${U.cs=='p'?'on':''}" data-act="cst" data-v="p" aria-pressed="${U.cs=='p'}">Pie</button><button class="${U.cs=='b'?'on':''}" data-act="cst" data-v="b" aria-pressed="${U.cs=='b'}">Bars</button><button class="${U.cs=='l'?'on':''}" data-act="cst" data-v="l" aria-pressed="${U.cs=='l'}">Line</button></div>`}<span class="sp"></span><button class="b" data-act="addHold">Add holding</button></div><div class="sel"><label>Holder<select data-chg="scope">${O([['all','All holders'],...hs.map(h=>['h:'+h,h])],U.scope)}</select></label>
@@ -1017,7 +1017,7 @@ function hModal(aid,hid,pre={}){const a=aid?acc(aid):null;if(!a&&!S.accounts.len
  if(tk&&!/^[A-Z0-9][A-Z0-9.\-^=]{0,14}$/.test(tk))return bad('Use only letters, numbers, dots and dashes in the ticker (up to 15 characters)');
  if(!cls)return bad('Choose an investment type');if($('#man').checked){if(!(amt>=0))return bad('Enter a valid amount')}else{if(!tk)return bad('A ticker is needed to look up a price. Add one, or tick “Enter the amount manually”.');if(!(num('#q')>0))return bad('Enter a quantity above zero')}
  const nm=nm0?canon(nm0,[...new Set(rows().map(x=>x.h.nm).filter(Boolean))]):'',o={id:hid||uid(),cls,amt,cur:$('#u').value,tkr:tk,nm,man:$('#man').checked,q:$('#man').checked?0:num('#q')};if(!o.man){const e=S.px[tk];if(e)o.amt=pxVal(e,o.cur,o.q,R())}
- const bk=o.man?num('#bk'):+(num('#av')*o.q).toPrecision(12);if(bk>0)o.book=bk;if(hid){delete h.book;Object.assign(h,o);delete h.sub}else A.h.push(o);if(tk)tkPut(tk,cls,o.cur);save();render();if(!o.man)pxRefresh(false);
+ const bk=o.man?num('#bk'):+(num('#av')*o.q).toPrecision(10);if(bk>0)o.book=bk;if(hid){delete h.book;Object.assign(h,o);delete h.sub}else A.h.push(o);if(tk)tkPut(tk,cls,o.cur);save();render();if(!o.man)pxRefresh(false);
  if(!hid&&$('#more').checked){toast('Added '+(tk||nm||cls));hModal(aid,null,{cur:o.cur,more:1,acc:A.id,man:o.man});return false}});
  /* typing a ticker picks the investment type for you (until you pick one yourself) */
  const sel=$('#c'),tkI=$('#tk'),nmI=$('#nm'),th=$('#th'),cn=$('#cn');let T=!!hid;
@@ -1027,7 +1027,7 @@ function hModal(aid,hid,pre={}){const a=aid?acc(aid):null;if(!a&&!S.accounts.len
  const uI=$('#u');let CU=!!hid;
  /* quantity holdings take an average cost per unit; the holding still stores the total (book) */
  let avAuto=!$('#av').value;$('#av').addEventListener('input',()=>{avAuto=false});
- const mg=()=>{const m=$('#man').checked;$('#ml').hidden=!m;$('#ql').hidden=m;$('#bkl').hidden=!m;$('#avl').hidden=m;{const n=num('#q'),b=num('#bk');if(!m&&n>0){if(avAuto)$('#av').value=b>0?+(b/n).toPrecision(12):'';else{const v=num('#av');$('#bk').value=v>0?+(v*n).toPrecision(12):''}}const v=num('#av');$('#cst').textContent=!m&&n>0&&v>0?'Total cost '+fmtN(v*n,$('#u').value):''}const t=tkI.value.trim().toUpperCase().replace(/\s+/g,''),e=t?S.px[t]:null,q=parseFloat($('#q').value);$('#pxi').textContent=m?'':e?'Last price '+nf(e.c,2).format(e.p)+' ('+e.d+')'+(q>0?' · about '+fmtN(pxVal(e,uI.value,q,R()),uI.value)+' in total':''):'The price is looked up online after you save. Amounts in the app are estimates.'};
+ const mg=()=>{const m=$('#man').checked;$('#ml').hidden=!m;$('#ql').hidden=m;$('#bkl').hidden=!m;$('#avl').hidden=m;{const n=num('#q'),b=num('#bk');if(!m&&n>0){if(avAuto)$('#av').value=b>0?+(b/n).toPrecision(12):'';else{const v=num('#av');$('#bk').value=v>0?+(v*n).toPrecision(10):''}}const v=num('#av');$('#cst').textContent=!m&&n>0&&v>0?'Total cost '+fmtN(v*n,$('#u').value):''}const t=tkI.value.trim().toUpperCase().replace(/\s+/g,''),e=t?S.px[t]:null,q=parseFloat($('#q').value);$('#pxi').textContent=m?'':e?'Last price '+nf(e.c,2).format(e.p)+' ('+e.d+')'+(q>0?' · about '+fmtN(pxVal(e,uI.value,q,R()),uI.value)+' in total':''):'The price is looked up online after you save. Amounts in the app are estimates.'};
  $('#man').onchange=mg;['q','tk','av'].forEach(i=>$('#'+i).addEventListener('input',mg));uI.addEventListener('change',mg);mg();
  const det=()=>{const t=tkI.value.trim().toUpperCase().replace(/\s+/g,''),r=tkCls(t),rg=t?tkGet(t):null;let m;
   if(!t){th.textContent='Ticker is optional. Leave it blank for cash, gold bars, property and similar.';if(!T)clr();return}
@@ -1370,7 +1370,7 @@ function csvPlanR(R){const errs=[],warns=[],recs=[];
   /* cost: quantity rows use Average cost x Quantity (a Book cost total still works when Average cost is blank); manual rows use Book cost */
   const av0=g('avg').replace(/[$,\s]/g,''),av=av0===''?0:Number(av0);let book=+g('book').replace(/[$,\s]/g,'');
   if(av0!==''&&!(av>=0&&isFinite(av)))pe.push('Average cost “'+av0+'” is not a valid number');
-  else if(av>0){if(man)warns.push('Row '+rn+': Average cost is ignored on a manual row. Use Book cost (total paid) there.');else{const v=+(av*qn).toPrecision(12);if(book>0&&Math.abs(book-v)>0.01)warns.push('Row '+rn+': Average cost × Quantity is used; the different Book cost is ignored.');book=v}}
+  else if(av>0){if(man)warns.push('Row '+rn+': Average cost is ignored on a manual row. Use Book cost (total paid) there.');else{const v=+(av*qn).toPrecision(10);if(book>0&&Math.abs(book-v)>0.01)warns.push('Row '+rn+': Average cost × Quantity is used; the different Book cost is ignored.');book=v}}
   const nm=nm0?canon(nm0,names):'';if(nm&&!names.includes(nm))names.push(nm);
   const ins=ins0?canon(ins0,catI()):'';if(ins&&!catI().some(x=>x.toLowerCase()==ins.toLowerCase())&&!ni.has(ins.toLowerCase())){ni.add(ins.toLowerCase());warns.push('New institution “'+ins+'” (row '+rn+'). Check the spelling.')}
   if(pe.length){errs.push('Row '+rn+': '+pe.join(' · '));return}
